@@ -21,7 +21,7 @@ docker compose up --build   # then open http://localhost:3000
 
 That starts Postgres (with pgvector), the API and the web app. It works with any
 OpenAI-compatible API. `.env.example` has ready-made settings for **OpenAI** (default),
-**fully local Ollama** (no key, nothing leaves your machine) and **Groq + separate
+**Google Gemini** (free API key), **fully local Ollama** (no key, nothing leaves your machine) and **Groq + separate
 embeddings**.
 
 **Without Docker** (Node 22, Postgres 16 with pgvector):

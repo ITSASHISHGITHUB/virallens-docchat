@@ -19,6 +19,8 @@ class OpenAICompatibleProvider implements AIProvider {
     this.chat = new OpenAI({
       apiKey: config.OPENAI_API_KEY || "not-needed",
       baseURL: config.OPENAI_BASE_URL || undefined,
+      // Fail fast instead of hanging when a provider is overloaded (seen with Gemini 503s).
+      timeout: 60_000,
     });
     // Embeddings can come from a different endpoint (e.g. Groq has chat but no embeddings).
     this.embedder = new OpenAI({
@@ -31,7 +33,13 @@ class OpenAICompatibleProvider implements AIProvider {
     const out: number[][] = [];
     for (let i = 0; i < texts.length; i += EMBED_BATCH) {
       const batch = texts.slice(i, i + EMBED_BATCH);
-      const res = await this.embedder.embeddings.create({ model: config.EMBEDDING_MODEL, input: batch });
+      const res = await this.embedder.embeddings.create({
+        model: config.EMBEDDING_MODEL,
+        input: batch,
+        // Models with adjustable output size (OpenAI text-embedding-3, Gemini) are asked for
+        // exactly EMBEDDING_DIM, so e.g. Gemini's 3072-d vectors fit pgvector's HNSW limit.
+        ...(/^(text-embedding-3|gemini-embedding)/.test(config.EMBEDDING_MODEL) ? { dimensions: config.EMBEDDING_DIM } : {}),
+      });
       const sorted = [...res.data].sort((a, b) => a.index - b.index);
       for (const d of sorted) {
         if (d.embedding.length !== config.EMBEDDING_DIM) {
