@@ -1,0 +1,71 @@
+import OpenAI from "openai";
+import { config } from "../config.js";
+import { MockProvider } from "./mock.js";
+
+export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
+
+export interface AIProvider {
+  embed(texts: string[]): Promise<number[][]>;
+  complete(messages: ChatMessage[], opts?: { maxTokens?: number }): Promise<string>;
+}
+
+const EMBED_BATCH = 64;
+
+class OpenAICompatibleProvider implements AIProvider {
+  private chat: OpenAI;
+  private embedder: OpenAI;
+
+  constructor() {
+    this.chat = new OpenAI({
+      apiKey: config.OPENAI_API_KEY || "not-needed",
+      baseURL: config.OPENAI_BASE_URL || undefined,
+    });
+    // Embeddings can come from a different endpoint (e.g. Groq has chat but no embeddings).
+    this.embedder = new OpenAI({
+      apiKey: config.EMBEDDING_API_KEY || config.OPENAI_API_KEY || "not-needed",
+      baseURL: config.EMBEDDING_BASE_URL || config.OPENAI_BASE_URL || undefined,
+    });
+  }
+
+  async embed(texts: string[]): Promise<number[][]> {
+    const out: number[][] = [];
+    for (let i = 0; i < texts.length; i += EMBED_BATCH) {
+      const batch = texts.slice(i, i + EMBED_BATCH);
+      const res = await this.embedder.embeddings.create({ model: config.EMBEDDING_MODEL, input: batch });
+      const sorted = [...res.data].sort((a, b) => a.index - b.index);
+      for (const d of sorted) {
+        if (d.embedding.length !== config.EMBEDDING_DIM) {
+          throw new Error(
+            `Embedding model returned ${d.embedding.length} dimensions but EMBEDDING_DIM=${config.EMBEDDING_DIM}`,
+          );
+        }
+        out.push(d.embedding as number[]);
+      }
+    }
+    return out;
+  }
+
+  async complete(messages: ChatMessage[], opts: { maxTokens?: number } = {}): Promise<string> {
+    const res = await this.chat.chat.completions.create({
+      model: config.CHAT_MODEL,
+      messages,
+      temperature: 0,
+      max_tokens: opts.maxTokens ?? 900,
+    });
+    return res.choices[0]?.message?.content?.trim() ?? "";
+  }
+}
+
+let instance: AIProvider | null = null;
+
+export function ai(): AIProvider {
+  if (!instance) {
+    instance = config.AI_PROVIDER === "mock" ? new MockProvider(config.EMBEDDING_DIM) : new OpenAICompatibleProvider();
+  }
+  return instance;
+}
+
+/** Test hook. */
+export function setProvider(p: AIProvider) {
+  instance = p;
+}
