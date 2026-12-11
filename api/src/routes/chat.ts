@@ -66,7 +66,8 @@ chatRouter.post("/chat", askLimiter, async (req, res) => {
        ORDER BY created_at DESC LIMIT 6`,
       [conversationId, userId],
     );
-    history = rows.reverse().map((r) => ({ role: r.role, content: r.content }));
+    // Strip old [n] markers: they refer to earlier source lists and would confuse new citations.
+    history = rows.reverse().map((r) => ({ role: r.role, content: r.content.replace(/\[\d+\]/g, "") }));
   }
 
   const ready = await pool.query(
