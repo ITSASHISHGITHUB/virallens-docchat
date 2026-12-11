@@ -4,6 +4,7 @@ import { z } from "zod";
 import { pool, withTx } from "../db.js";
 import { requireAuth, uid } from "../auth.js";
 import { answerQuestion } from "../rag/answer.js";
+import { aiErrorMessage } from "../ai/provider.js";
 import type { ChatMessage } from "../ai/provider.js";
 
 export const chatRouter = Router();
@@ -45,9 +46,9 @@ chatRouter.delete("/conversations/:id", async (req, res) => {
 });
 
 const askSchema = z.object({
-  conversationId: z.string().uuid().optional(),
+  conversationId: z.string().uuid().nullish(),
   question: z.string().trim().min(1, "Ask a question").max(2000, "Question is too long"),
-  documentIds: z.array(z.string().uuid()).max(100).optional(),
+  documentIds: z.array(z.string().uuid()).max(100).nullish(),
 });
 
 chatRouter.post("/chat", askLimiter, async (req, res) => {
@@ -89,10 +90,10 @@ chatRouter.post("/chat", askLimiter, async (req, res) => {
     };
   } else {
     try {
-      result = await answerQuestion(userId, question, history, documentIds);
+      result = await answerQuestion(userId, question, history, documentIds ?? undefined);
     } catch (err: any) {
       console.error("[chat] answer failed:", err?.status ?? "", err?.message ?? err);
-      return res.status(502).json({ error: "The AI service didn't respond. Please try again." });
+      return res.status(502).json({ error: aiErrorMessage(err) ?? "The AI service didn't respond. Please try again." });
     }
     if (result.status === "not_found" && processingCount) {
       result.content += ` (${processingCount} document${processingCount > 1 ? "s are" : " is"} still processing and wasn't searched.)`;

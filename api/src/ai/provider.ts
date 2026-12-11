@@ -56,6 +56,18 @@ class OpenAICompatibleProvider implements AIProvider {
   }
 }
 
+/** Turns AI-provider failures (bad key, no credits, rate limits) into a message a user can act on. */
+export function aiErrorMessage(err: any): string | null {
+  const status = err?.status;
+  if (status === 401) return "The AI service rejected the API key. Check OPENAI_API_KEY in .env.";
+  if (status === 429 && /credit|quota|billing/i.test(String(err?.message)))
+    return "The AI service account has no credits left. Add credits, then upload the file again.";
+  if (status === 429) return "The AI service is rate-limiting requests. Wait a minute and try again.";
+  if (status === 404) return "The configured AI model wasn't found. Check CHAT_MODEL / EMBEDDING_MODEL in .env.";
+  if (typeof status === "number" || err?.code === "ECONNREFUSED") return "The AI service didn't respond. Please try again.";
+  return null;
+}
+
 let instance: AIProvider | null = null;
 
 export function ai(): AIProvider {

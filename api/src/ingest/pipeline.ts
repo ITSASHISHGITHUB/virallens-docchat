@@ -6,6 +6,7 @@ import { chunkBlocks, type Chunk } from "./chunk.js";
 import { detectKind, parseFile } from "./parse.js";
 import { UnsupportedDocumentError } from "./types.js";
 import { summarisePrompt } from "../rag/prompts.js";
+import { aiErrorMessage } from "../ai/provider.js";
 
 /**
  * In-process ingestion queue. Uploads return immediately; parsing + embedding
@@ -116,7 +117,7 @@ async function processVersion(versionId: string) {
     const userMessage =
       err instanceof UnsupportedDocumentError
         ? err.message
-        : "Processing failed. Try uploading again; if it keeps failing the file may be damaged.";
+        : aiErrorMessage(err) ?? "Processing failed. Try uploading again; if it keeps failing the file may be damaged.";
     if (!(err instanceof UnsupportedDocumentError)) console.error(`[ingest] ${versionId}:`, err?.message ?? err);
     await pool.query(`UPDATE document_versions SET status='failed', error=$2, processed_at=now() WHERE id=$1`, [
       versionId,
