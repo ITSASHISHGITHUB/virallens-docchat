@@ -1,12 +1,11 @@
 import pg from "pg";
-import pgvector from "pgvector/pg";
 import { config } from "./config.js";
 
 export const pool = new pg.Pool({ connectionString: config.DATABASE_URL, max: 10 });
 
-pool.on("connect", async (client) => {
-  await pgvector.registerTypes(client);
-});
+// Note: vectors are sent as text via pgvector.toSql() and never read back, so we
+// deliberately don't register the pg type parser on connect (doing so fails on a
+// fresh database where the extension doesn't exist yet).
 
 export type Queryable = Pick<pg.PoolClient, "query">;
 
