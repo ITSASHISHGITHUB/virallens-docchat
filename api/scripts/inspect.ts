@@ -1,3 +1,5 @@
+// Debug helper: print how a file is parsed and chunked.
+//   npm run inspect -- path/to/file.pdf
 import fs from "node:fs";
 import { parseFile, detectKind } from "../src/ingest/parse.js";
 import { chunkBlocks } from "../src/ingest/chunk.js";
